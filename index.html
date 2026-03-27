@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Seeker × CreateSafe</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #080808;
+    --surface: #111111;
+    --border: rgba(255,255,255,0.07);
+    --white: #ffffff;
+    --muted: #666666;
+    --subtle: #333333;
+    --accent: #c8f135;
+    --accent-dim: rgba(200,241,53,0.12);
+    --text: #d4d4d4;
+    --sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--white);
+    font-family: var(--sans);
+  }
+
+  /* ── DECK CONTAINER ── */
+  #deck {
+    width: 100%; height: 100%;
+    position: relative;
+  }
+
+  /* ── SLIDES ── */
+  .slide {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 5vw 8vw;
+    opacity: 0;
+    transform: translateY(28px);
+    pointer-events: none;
+    transition: opacity 0.42s cubic-bezier(.4,0,.2,1), transform 0.42s cubic-bezier(.4,0,.2,1);
+  }
+
+  .slide.active {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: all;
+  }
+
+  .slide.exit-up {
+    opacity: 0;
+    transform: translateY(-28px);
+    transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+
+  /* ── NAV ── */
+  #ui {
+    position: fixed;
+    bottom: 2rem;
+    left: 0; right: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    z-index: 50;
+  }
+
+  #counter {
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    min-width: 4rem;
+    text-align: center;
+  }
+
+  .nav-btn {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--white);
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1rem;
+    transition: background 0.15s, border-color 0.15s;
+    user-select: none;
+  }
+
+  .nav-btn:hover { background: var(--subtle); border-color: rgba(255,255,255,0.2); }
+  .nav-btn:disabled { opacity: 0.25; cursor: default; }
+
+  /* ── PROGRESS BAR ── */
+  #progress {
+    position: fixed;
+    top: 0; left: 0;
+    height: 2px;
+    background: var(--accent);
+    transition: width 0.35s ease;
+    z-index: 100;
+  }
+
+  /* ── TYPOGRAPHY ── */
+  .eyebrow {
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 1.5rem;
+  }
+
+  h1 {
+    font-size: clamp(3rem, 7vw, 6rem);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    color: var(--white);
+  }
+
+  h1 em { font-style: normal; color: var(--accent); }
+
+  h2 {
+    font-size: clamp(1.8rem, 4vw, 3.2rem);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    margin-bottom: 0.4rem;
+  }
+
+  .lead {
+    font-size: clamp(0.9rem, 1.4vw, 1.1rem);
+    color: var(--muted);
+    margin-bottom: 2.5rem;
+    font-style: italic;
+  }
+
+  /* ── BULLETS ── */
+  .bullets { list-style: none; margin-top: 1.5rem; }
+
+  .bullets li {
+    display: flex;
+    gap: 1rem;
+    padding: 0.8rem 0;
+    border-bottom: 1px solid var(--border);
+    font-size: clamp(0.85rem, 1.3vw, 1rem);
+    color: var(--text);
+    align-items: flex-start;
+    line-height: 1.5;
+  }
+
+  .bullets li:last-child { border-bottom: none; }
+
+  .bullets li::before {
+    content: '—';
+    color: var(--accent);
+    flex-shrink: 0;
+    margin-top: 0.05em;
+  }
+
+  .bullets strong { color: var(--white); }
+
+  /* ── GRID ── */
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    margin-top: 1.5rem;
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    margin-top: 1.5rem;
+  }
+
+  .cell {
+    background: var(--surface);
+    padding: 1.5rem 1.75rem;
+  }
+
+  .cell-label {
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 0.6rem;
+  }
+
+  .cell h3 {
+    font-size: clamp(0.95rem, 1.4vw, 1.05rem);
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+  }
+
+  .cell p, .cell li {
+    font-size: clamp(0.78rem, 1.1vw, 0.88rem);
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  .cell ul { list-style: none; }
+
+  .cell ul li {
+    padding: 0.25rem 0;
+    padding-left: 0.9rem;
+    position: relative;
+  }
+
+  .cell ul li::before {
+    content: '·';
+    position: absolute;
+    left: 0;
+    color: var(--accent);
+  }
+
+  /* ── TABLE ── */
+  .tbl-wrap { margin-top: 1.5rem; overflow-x: auto; }
+
+  table { width: 100%; border-collapse: collapse; }
+
+  thead th {
+    font-size: 0.65rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    padding: 0.6rem 1rem;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+
+  tbody td {
+    padding: 0.9rem 1rem;
+    font-size: clamp(0.8rem, 1.2vw, 0.9rem);
+    color: var(--text);
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+
+  tbody tr:last-child td { border-bottom: none; }
+  tbody td.tick { color: var(--accent); font-size: 1.1rem; }
+  tbody td strong { color: var(--white); }
+
+  /* ── PHASE SLIDE ── */
+  .phase-header {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+    flex-wrap: wrap;
+  }
+
+  .phase-tag {
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--bg);
+    background: var(--accent);
+    border-radius: 4px;
+    padding: 0.2rem 0.6rem;
+  }
+
+  .phase-duration {
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+
+  .outcome {
+    margin-top: 1.5rem;
+    padding: 0.8rem 1.25rem;
+    border-left: 2px solid var(--accent);
+    font-size: clamp(0.82rem, 1.2vw, 0.9rem);
+    color: var(--text);
+    background: var(--accent-dim);
+    border-radius: 0 6px 6px 0;
+  }
+
+  .outcome strong { color: var(--accent); }
+
+  /* ── TIMELINE ── */
+  .tl { margin-top: 2rem; display: flex; flex-direction: column; gap: 1.2rem; }
+
+  .tl-row {
+    display: grid;
+    grid-template-columns: 200px 1fr 80px;
+    gap: 1.25rem;
+    align-items: center;
+  }
+
+  .tl-name { font-size: 0.85rem; color: var(--text); }
+  .tl-name.total { color: var(--accent); font-weight: 700; }
+
+  .tl-track {
+    height: 6px;
+    background: var(--subtle);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+
+  .tl-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 99px;
+  }
+
+  .tl-fill.dim { opacity: 0.35; }
+
+  .tl-dur {
+    font-size: 0.78rem;
+    color: var(--muted);
+    text-align: right;
+  }
+
+  .tl-dur.total { color: var(--accent); font-weight: 700; }
+
+  .tl-note {
+    margin-top: 1.5rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 0.8rem;
+    color: var(--muted);
+    line-height: 1.7;
+  }
+
+  /* ── STEPS ── */
+  .steps { margin-top: 1.5rem; }
+
+  .step {
+    display: flex;
+    gap: 1.5rem;
+    padding: 1rem 0;
+    border-bottom: 1px solid var(--border);
+    align-items: flex-start;
+  }
+
+  .step:last-child { border-bottom: none; }
+
+  .step-n {
+    font-size: 2rem;
+    font-weight: 800;
+    color: var(--accent);
+    line-height: 1;
+    min-width: 2rem;
+    flex-shrink: 0;
+  }
+
+  .step-body h3 {
+    font-size: clamp(0.9rem, 1.3vw, 1rem);
+    font-weight: 600;
+    margin-bottom: 0.2rem;
+  }
+
+  .step-body p {
+    font-size: clamp(0.78rem, 1.1vw, 0.87rem);
+    color: var(--muted);
+  }
+
+  /* ── CLOSING ── */
+  .quote {
+    font-size: clamp(1.1rem, 2.2vw, 1.6rem);
+    font-style: italic;
+    color: var(--text);
+    line-height: 1.55;
+    border-left: 3px solid var(--accent);
+    padding-left: 1.5rem;
+    max-width: 680px;
+    margin: 2rem 0 1.5rem;
+  }
+
+  .closing-line {
+    font-size: clamp(0.95rem, 1.5vw, 1.1rem);
+    color: var(--muted);
+  }
+
+  .closing-line strong { color: var(--white); }
+
+  /* ── TITLE GLOW ── */
+  #slide-0::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse 60% 60% at 65% 50%, rgba(200,241,53,0.06) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  /* ── KEYBOARD HINT ── */
+  #hint {
+    position: fixed;
+    bottom: 2rem;
+    right: 2.5rem;
+    font-size: 0.65rem;
+    color: var(--subtle);
+    letter-spacing: 0.08em;
+    pointer-events: none;
+  }
+
+  /* ── MOBILE ── */
+  @media (max-width: 640px) {
+    /* Allow slides to scroll internally on mobile */
+    html, body { overflow: hidden; }
+
+    .slide {
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      justify-content: flex-start;
+      padding: 4rem 1.4rem 6rem;
+    }
+
+    /* Typography */
+    h1 { font-size: clamp(2.6rem, 11vw, 3.4rem); }
+    h2 { font-size: clamp(1.4rem, 7vw, 2rem); margin-bottom: 0.25rem; }
+
+    .eyebrow { font-size: 0.62rem; margin-bottom: 1rem; }
+    .lead { font-size: 0.88rem; margin-bottom: 1.5rem; }
+
+    #slide-0 p { font-size: 0.95rem !important; }
+
+    /* Grids → single column */
+    .grid-3, .grid-2 {
+      grid-template-columns: 1fr;
+    }
+
+    .cell { padding: 1rem 1.1rem; }
+
+    .cell p, .cell li { font-size: 0.85rem; }
+
+    /* Bullets */
+    .bullets li { font-size: 0.88rem; padding: 0.7rem 0; }
+
+    /* Table → stacked cards */
+    .tbl-wrap { overflow-x: visible; }
+
+    table, thead, tbody, tr, th, td { display: block; width: 100%; }
+
+    thead tr { display: none; }
+
+    tbody tr {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      margin-bottom: 0.75rem;
+    }
+
+    tbody tr:last-child { margin-bottom: 0; }
+
+    tbody td {
+      border: none;
+      padding: 0.3rem 0;
+      font-size: 0.85rem;
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    tbody td::before {
+      content: attr(data-label);
+      font-size: 0.6rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      min-width: 80px;
+      flex-shrink: 0;
+      padding-top: 0.15rem;
+    }
+
+    tbody td.tick { justify-content: flex-start; }
+
+    /* Timeline → 2-col with bar spanning full width */
+    .tl { gap: 1.5rem; }
+
+    .tl-row {
+      grid-template-columns: 1fr auto;
+      grid-template-rows: auto auto;
+      gap: 0.4rem 0.75rem;
+    }
+
+    .tl-track { grid-column: 1 / -1; }
+
+    .tl-name { font-size: 0.8rem; }
+    .tl-dur { font-size: 0.78rem; }
+
+    .tl-note { font-size: 0.78rem; }
+
+    /* Steps */
+    .step-n { font-size: 1.6rem; min-width: 1.6rem; }
+    .step-body h3 { font-size: 0.92rem; }
+    .step-body p { font-size: 0.82rem; }
+
+    /* Outcome bar */
+    .outcome { font-size: 0.82rem; }
+
+    /* Quote */
+    .quote { font-size: 1rem; }
+    .closing-line { font-size: 0.9rem; }
+
+    /* Nav — bigger tap targets */
+    .nav-btn { width: 48px; height: 48px; font-size: 1.1rem; }
+    #counter { font-size: 0.72rem; }
+
+    /* Hide keyboard hint on mobile */
+    #hint { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div id="progress"></div>
+
+<div id="deck">
+
+  <!-- 0: TITLE -->
+  <div class="slide active" id="slide-0">
+    <div class="eyebrow">Partnership Proposal · Draft</div>
+    <h1>Seeker<br><em>×</em> CreateSafe</h1>
+    <p style="margin-top:1.5rem;font-size:clamp(0.9rem,1.6vw,1.15rem);color:var(--muted);max-width:460px;line-height:1.6">
+      A proprietary operating system for catalog investment &amp; management
+    </p>
+  </div>
+
+  <!-- 1: EXEC SUMMARY -->
+  <div class="slide" id="slide-1">
+    <div class="eyebrow">Executive Summary</div>
+    <h2>What This Is</h2>
+    <ul class="bullets">
+      <li><strong>What Seeker gets:</strong> a Seeker-specific operating system for catalog intelligence, revenue integrity, and capital deployment — built on an existing, proven foundation.</li>
+      <li><strong>Why CreateSafe:</strong> 8+ years of infrastructure across ingestion, normalization, reconciliation, and catalog matching — extended into Seeker-specific underwriting + operations.</li>
+      <li><strong>What ships first (Phase 1):</strong> modeling-ready "data books" (song × income type × period) plus validation/reconciliation workflows.</li>
+      <li><strong>Delivery:</strong> Phase 1 in 4–8 weeks; core delivery through Phase 3 is ~12–22 weeks.</li>
+      <li><strong>Decision needed:</strong> Option A (Custom Build) vs Option B (Strategic Partnership) — and align on Phase 1 scope.</li>
+    </ul>
+  </div>
+
+  <!-- 2: THE PROBLEM -->
+  <div class="slide" id="slide-2">
+    <div class="eyebrow">01 — Problem</div>
+    <h2>The Cycle Is Too Slow</h2>
+    <p class="lead">ingestion → insight → investment decision</p>
+    <ul class="bullets">
+      <li>Royalty data is fragmented across payors — no standardization</li>
+      <li>Catalog identifiers (ISRC / ISWC) are unresolved at scale</li>
+      <li>Underwriting relies on manually assembled, hard-to-audit datasets</li>
+      <li>Post-acquisition performance has no continuous monitoring layer</li>
+      <li>Building internally requires sustained engineering leadership + full team — <strong>before</strong> it becomes a durable advantage</li>
+    </ul>
+  </div>
+
+  <!-- 3: WHY CREATESAFE -->
+  <div class="slide" id="slide-3">
+    <div class="eyebrow">02 — Why CreateSafe</div>
+    <h2>8+ Years of Proven Infrastructure</h2>
+    <p class="lead">Ready to extend into Seeker's workflows — not a greenfield build</p>
+    <div class="grid-3">
+      <div class="cell">
+        <div class="cell-label">Already Built</div>
+        <h3>Production-grade foundation</h3>
+        <p>Ingestion, normalization, reconciliation, and catalog matching — in production, not prototype.</p>
+      </div>
+      <div class="cell">
+        <div class="cell-label">Lower Risk</div>
+        <h3>No 18-month wait</h3>
+        <p>Existing foundation reduces time and risk. Extension, not invention.</p>
+      </div>
+      <div class="cell">
+        <div class="cell-label">Co-Built</div>
+        <h3>With Seeker, not for Seeker</h3>
+        <p>Extended into Seeker-specific underwriting + operations. Logic embedded, not bolted on.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4: WHAT SEEKER GETS -->
+  <div class="slide" id="slide-4">
+    <div class="eyebrow">03 — Value</div>
+    <h2>What Seeker Gets</h2>
+    <p class="lead">Three core operating capabilities</p>
+    <div class="grid-3">
+      <div class="cell">
+        <div class="cell-label">Catalog Intelligence</div>
+        <ul>
+          <li>Standardized royalty data across payors</li>
+          <li>ISRC / ISWC matched + resolved at scale</li>
+          <li>Variance explained, not just imported</li>
+        </ul>
+      </div>
+      <div class="cell">
+        <div class="cell-label">Revenue Integrity</div>
+        <ul>
+          <li>Validation + reconciliation workflows</li>
+          <li>Leakage detection</li>
+          <li>Rights gap tracking</li>
+        </ul>
+      </div>
+      <div class="cell">
+        <div class="cell-label">Capital Deployment</div>
+        <ul>
+          <li>Modeling-ready data books</li>
+          <li>DCF valuation engine</li>
+          <li>Seeker criteria scoring</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5: PARTNERSHIP MODELS -->
+  <div class="slide" id="slide-5">
+    <div class="eyebrow">04 — Structure</div>
+    <h2>Partnership Models</h2>
+    <p class="lead">Choose one</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:160px"></th>
+            <th>Option A — Custom Build</th>
+            <th>Option B — Strategic Partnership</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td data-label=""><strong>Structure</strong></td>
+            <td data-label="Option A">CreateSafe builds; Seeker owns the instance</td>
+            <td data-label="Option B">Seeker invests in CreateSafe</td>
+          </tr>
+          <tr>
+            <td data-label=""><strong>Development</strong></td>
+            <td data-label="Option A">Seeker-specific build</td>
+            <td data-label="Option B">Co-developed, proprietary to Seeker</td>
+          </tr>
+          <tr>
+            <td data-label=""><strong>Ongoing</strong></td>
+            <td data-label="Option A">Maintenance + support fees</td>
+            <td data-label="Option B">Governance + roadmap influence</td>
+          </tr>
+          <tr>
+            <td data-label=""><strong>Preferred</strong></td>
+            <td data-label="Option A"></td>
+            <td data-label="Option B" class="tick">✓</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 6: PHASE 1 -->
+  <div class="slide" id="slide-6">
+    <div class="eyebrow">05 — Roadmap</div>
+    <div class="phase-header">
+      <span class="phase-tag">Phase 1</span>
+      <span class="phase-duration">4–8 weeks</span>
+    </div>
+    <h2>Data Foundation</h2>
+    <div class="grid-2">
+      <div class="cell">
+        <div class="cell-label">Capabilities</div>
+        <ul>
+          <li>Royalty ingestion across targeted payors</li>
+          <li>Mapping + normalization via reusable templates</li>
+          <li>Catalog matching (ISRC / ISWC) + entity resolution</li>
+          <li>Validation + reconciliation workflows</li>
+        </ul>
+      </div>
+      <div class="cell">
+        <div class="cell-label">Deliverables</div>
+        <ul>
+          <li>Seeker data books: song × income type × period</li>
+          <li>Standardized mapping templates (reusable)</li>
+          <li>Reconciliation reporting with variance traceability</li>
+        </ul>
+      </div>
+    </div>
+    <div class="outcome"><strong>Outcome:</strong> Immediate operational efficiency + a standardized foundation for underwriting</div>
+  </div>
+
+  <!-- 7: PHASE 2 -->
+  <div class="slide" id="slide-7">
+    <div class="eyebrow">05 — Roadmap</div>
+    <div class="phase-header">
+      <span class="phase-tag">Phase 2</span>
+      <span class="phase-duration">4–8 weeks</span>
+    </div>
+    <h2>Intelligence + Valuation Layer</h2>
+    <div class="grid-2">
+      <div class="cell">
+        <div class="cell-label">Capabilities</div>
+        <ul>
+          <li>DCF valuation engine</li>
+          <li>Configurable assumptions, curves, and scenarios</li>
+          <li>Multi-factor acquisition framework (Seeker criteria)</li>
+          <li>Forecasting outputs across catalog + portfolio</li>
+        </ul>
+      </div>
+      <div class="cell">
+        <div class="cell-label">Deliverables</div>
+        <ul>
+          <li>Underwriting model v1 (DCF + assumptions framework)</li>
+          <li>Seeker criteria scoring / decision support layer</li>
+          <li>Scenario outputs for IC review</li>
+        </ul>
+      </div>
+    </div>
+    <div class="outcome"><strong>Outcome:</strong> Faster, consistent underwriting — repeatable at scale</div>
+  </div>
+
+  <!-- 8: PHASE 3 -->
+  <div class="slide" id="slide-8">
+    <div class="eyebrow">05 — Roadmap</div>
+    <div class="phase-header">
+      <span class="phase-tag">Phase 3</span>
+      <span class="phase-duration">4–6 weeks</span>
+    </div>
+    <h2>Operating Layer</h2>
+    <div class="grid-2">
+      <div class="cell">
+        <div class="cell-label">Capabilities</div>
+        <ul>
+          <li>Label-level views: performance, rights gaps, revenue</li>
+          <li>Portfolio-level views: exposure, trends, performance</li>
+          <li>Signal layer: surface risk, opportunity, leakage</li>
+        </ul>
+      </div>
+      <div class="cell">
+        <div class="cell-label">Deliverables</div>
+        <ul>
+          <li>Operating dashboards (label + portfolio)</li>
+          <li>Revenue integrity workflows</li>
+          <li>Actionable signal outputs: what changed, why it matters</li>
+        </ul>
+      </div>
+    </div>
+    <div class="outcome"><strong>Outcome:</strong> Continuous visibility and decision support beyond initial acquisition</div>
+  </div>
+
+  <!-- 9: OPTIONAL EXTENSIONS -->
+  <div class="slide" id="slide-9">
+    <div class="eyebrow">06 — Extensions</div>
+    <h2>Optional Roadmap Extensions</h2>
+    <p class="lead">Post-core phases — available when Seeker is ready</p>
+    <div class="grid-2">
+      <div class="cell">
+        <div class="cell-label">Phase 4 — Performance + Growth</div>
+        <h3>Connect actions to outcomes</h3>
+        <ul>
+          <li>Track creative activation (sync, sampling, marketing)</li>
+          <li>Attribute initiatives to revenue movement</li>
+          <li>Measure ROI + prioritize growth actions</li>
+          <li>Enables frontline-driven alpha strategy</li>
+        </ul>
+      </div>
+      <div class="cell">
+        <div class="cell-label">Phase 5 — Sourcing + Discovery</div>
+        <h3>Signal-based deal pipeline</h3>
+        <ul>
+          <li>Signal-based deal sourcing insights</li>
+          <li>Market scanning: DSPs, TikTok, etc.</li>
+          <li>Pattern detection aligned with Seeker criteria</li>
+          <li>Extends competitive advantage into pipeline</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- 10: TIMELINE -->
+  <div class="slide" id="slide-10">
+    <div class="eyebrow">07 — Timeline</div>
+    <h2>Implementation at a Glance</h2>
+    <p class="lead">~12–22 weeks core; some phases can run in parallel</p>
+    <div class="tl">
+      <div class="tl-row">
+        <div class="tl-name">Phase 1 — Data Foundation</div>
+        <div class="tl-track"><div class="tl-fill" style="width:45%"></div></div>
+        <div class="tl-dur">4–8 weeks</div>
+      </div>
+      <div class="tl-row">
+        <div class="tl-name">Phase 2 — Intelligence</div>
+        <div class="tl-track"><div class="tl-fill" style="width:45%"></div></div>
+        <div class="tl-dur">4–8 weeks</div>
+      </div>
+      <div class="tl-row">
+        <div class="tl-name">Phase 3 — Operating Layer</div>
+        <div class="tl-track"><div class="tl-fill" style="width:34%"></div></div>
+        <div class="tl-dur">4–6 weeks</div>
+      </div>
+      <div class="tl-row">
+        <div class="tl-name total">Core Total</div>
+        <div class="tl-track"><div class="tl-fill dim" style="width:100%"></div></div>
+        <div class="tl-dur total">~12–22 wks</div>
+      </div>
+    </div>
+    <div class="tl-note">
+      <strong style="color:var(--text)">Data readiness note:</strong> Timing assumes access to royalty statements / exports, catalog reference files (ISRC/ISWC + ownership splits), and historical periods across targeted payors. Larger catalogs, more payors, or missing reference data may extend Phase 1 and shift downstream phases.
+    </div>
+  </div>
+
+  <!-- 11: WHY THIS WORKS -->
+  <div class="slide" id="slide-11">
+    <div class="eyebrow">08 — The Case</div>
+    <h2>Why This Works</h2>
+    <ul class="bullets">
+      <li><strong>Proprietary ownership narrative</strong> — without building a full internal engineering team</li>
+      <li><strong>Proven foundation</strong> — reduces time and risk vs. a greenfield build</li>
+      <li><strong>Seeker's logic embedded</strong> — investment criteria and historical patterns built directly into workflows</li>
+      <li><strong>Full lifecycle coverage</strong> — underwriting and continuous portfolio operations</li>
+      <li><strong>Evolves with the market</strong> — ongoing iteration cadence, not a one-time delivery</li>
+    </ul>
+  </div>
+
+  <!-- 12: NEXT STEPS -->
+  <div class="slide" id="slide-12">
+    <div class="eyebrow">09 — Next Steps</div>
+    <h2>Decision + Next Steps</h2>
+    <div class="steps">
+      <div class="step">
+        <div class="step-n">1</div>
+        <div class="step-body">
+          <h3>Select the partnership model</h3>
+          <p>Option A (Custom Build) or Option B (Strategic Partnership)</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">2</div>
+        <div class="step-body">
+          <h3>Align on Phase 1 scope</h3>
+          <p>Target payors, target catalogs, data book output format, and reconciliation standards</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">3</div>
+        <div class="step-body">
+          <h3>Confirm Phase 1 success criteria</h3>
+          <p>Define what "done" looks like for data books + integrity</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">4</div>
+        <div class="step-body">
+          <h3>Greenlight Phase 1</h3>
+          <p>Initiate build/pilot and set delivery dates for first Seeker-ready outputs</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 13: CLOSING -->
+  <div class="slide" id="slide-13">
+    <div class="eyebrow">Closing</div>
+    <h2>This Is the Foundation</h2>
+    <div class="quote">
+      "This is not a software engagement — it is the foundation for Seeker's proprietary operating system for catalog investment and management."
+    </div>
+    <p class="closing-line">CreateSafe is positioned to build that system <strong>with Seeker, not for Seeker.</strong></p>
+  </div>
+
+</div><!-- /deck -->
+
+<div id="ui">
+  <button class="nav-btn" id="prev" disabled>&#8592;</button>
+  <span id="counter">1 / 14</span>
+  <button class="nav-btn" id="next">&#8594;</button>
+</div>
+
+<div id="hint">← → or click to navigate</div>
+
+<script>
+  const slides = document.querySelectorAll('.slide');
+  const total = slides.length;
+  let cur = 0;
+
+  const progress = document.getElementById('progress');
+  const counter  = document.getElementById('counter');
+  const prevBtn  = document.getElementById('prev');
+  const nextBtn  = document.getElementById('next');
+
+  function go(n) {
+    if (n < 0 || n >= total) return;
+    slides[cur].classList.add('exit-up');
+    slides[cur].classList.remove('active');
+    setTimeout(() => slides[cur < n ? cur : n + 1]?.classList.remove('exit-up'), 350);
+
+    // clean exit class on old slide after transition
+    const old = cur;
+    setTimeout(() => slides[old].classList.remove('exit-up'), 400);
+
+    cur = n;
+    slides[cur].classList.add('active');
+    slides[cur].classList.remove('exit-up');
+
+    const pct = ((cur) / (total - 1)) * 100;
+    progress.style.width = pct + '%';
+    counter.textContent = (cur + 1) + ' / ' + total;
+    prevBtn.disabled = cur === 0;
+    nextBtn.disabled = cur === total - 1;
+  }
+
+  prevBtn.addEventListener('click', () => go(cur - 1));
+  nextBtn.addEventListener('click', () => go(cur + 1));
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') go(cur + 1);
+    if (e.key === 'ArrowLeft'  || e.key === 'ArrowUp')   go(cur - 1);
+  });
+
+  // touch swipe — horizontal only so vertical scroll still works
+  let tx = 0, ty = 0;
+  document.addEventListener('touchstart', e => {
+    tx = e.touches[0].clientX;
+    ty = e.touches[0].clientY;
+  }, { passive: true });
+  document.addEventListener('touchend', e => {
+    const dx = e.changedTouches[0].clientX - tx;
+    const dy = e.changedTouches[0].clientY - ty;
+    if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 44) {
+      go(dx < 0 ? cur + 1 : cur - 1);
+    }
+  }, { passive: true });
+
+  go(0);
+</script>
+
+</body>
+</html>
